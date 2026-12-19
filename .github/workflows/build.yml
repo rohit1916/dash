@@ -7,10 +7,15 @@ on:
 
 permissions:
   contents: write
+  pages: write
+  id-token: write
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
 
@@ -27,17 +32,28 @@ jobs:
           ./gradlew assembleRelease
           cp app/build/outputs/apk/release/app-release.apk Dash.apk
 
-      # Keep a copy on the run page too
       - uses: actions/upload-artifact@v4
         with:
           name: Dash-apk
           path: Dash.apk
 
-      # Publish it as the "latest" download:
-      # https://github.com/<you>/<repo>/releases/latest/download/Dash.apk
+      # Download link: https://github.com/<you>/<repo>/releases/latest/download/Dash.apk
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ github.run_number }}
           name: Dash ${{ github.run_number }}
           files: Dash.apk
           make_latest: true
+
+      # Short, easy page for the car screen: https://<you>.github.io/<repo>/
+      - name: Prepare download page
+        run: |
+          mkdir -p public
+          cp site/index.html public/
+          cp Dash.apk public/dash.apk
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: public
+      - id: deploy
+        uses: actions/deploy-pages@v4
