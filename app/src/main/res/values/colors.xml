@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- CarPlay-style dark palette -->
+    <color name="bg">#FF000000</color>
+    <color name="sidebar">#FF141416</color>
+    <color name="card">#FF1C1C1E</color>
+    <color name="card_raised">#FF2C2C2E</color>
+    <color name="pill">#E62C2C2E</color>
+    <color name="text">#FFFFFFFF</color>
+    <color name="text_secondary">#FF8E8E93</color>
+    <color name="accent">#FF0A84FF</color>
+    <color name="red">#FFFF453A</color>
+</resources>
