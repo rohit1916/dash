@@ -212,3 +212,44 @@ object Weather {
         )
     }
 }
+
+/**
+ * Album artwork for songs that arrive without a picture (e.g. iPhone music over Bluetooth).
+ * Looks the song up in Apple's free iTunes Search API by title and artist.
+ */
+object Artwork {
+    private val cache = object : LinkedHashMap<String, Bitmap?>(32, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Bitmap?>?) = size > 30
+    }
+    private val pending = HashSet<String>()
+
+    private fun key(title: String, artist: String) = (title.trim() + "|" + artist.trim()).lowercase()
+
+    /** Cached cover if we have it; otherwise starts a lookup and calls [ready] when it's done. */
+    fun get(title: String, artist: String, ready: () -> Unit): Bitmap? {
+        if (title.isBlank()) return null
+        val k = key(title, artist)
+        if (cache.containsKey(k)) return cache[k]
+        if (!pending.add(k)) return null
+        Net.async({ fetch(title, artist) }) { bmp ->
+            pending.remove(k)
+            cache[k] = bmp
+            if (bmp != null) ready()
+        }
+        return null
+    }
+
+    private fun fetch(title: String, artist: String): Bitmap? {
+        // Clean up typical extras like "(Official Video)" or "[Lyrics]"
+        val t = title.replace(Regex("""[\(\[].*?[\)\]]"""), " ").replace(Regex("\\s+"), " ").trim()
+        val a = artist.substringBefore(",").substringBefore("&").replace(" - Topic", "").trim()
+        val term = java.net.URLEncoder.encode("$t $a".trim(), "UTF-8")
+        val j = JSONObject(Net.text("https://itunes.apple.com/search?term=$term&entity=song&limit=1") ?: return null)
+        val results = j.optJSONArray("results") ?: return null
+        if (results.length() == 0) return null
+        val url = results.getJSONObject(0).optString("artworkUrl100").ifBlank { return null }
+            .replace("100x100bb", "600x600bb")
+        val bytes = Net.bytes(url) ?: return null
+        return BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+    }
+}

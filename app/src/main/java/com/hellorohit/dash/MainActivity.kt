@@ -822,6 +822,13 @@ class MainActivity : Activity(), PhoneHub.Listener {
         return null
     }
 
+    /** Adds an album cover from the internet when the music source didn't send one. */
+    private fun withArtwork(m: Media?): Media? {
+        if (m == null || m.art != null || m.title.isBlank()) return m
+        val art = Artwork.get(m.title, m.artist) { refreshMedia() } ?: return m
+        return Media(m.title, m.artist, m.source, m.playing, art, m.fromPhone)
+    }
+
     private fun mediaCmd(cmd: Int) {
         val m = media()
         if (m == null) {
@@ -856,7 +863,7 @@ class MainActivity : Activity(), PhoneHub.Listener {
 
     private fun refreshMedia() {
         if (!::npTitle.isInitialized) return
-        val m = media()
+        val m = withArtwork(media())
         setArt(npArt, m)
         if (m == null) {
             npTitle.text = "Bluetooth music"
@@ -1062,7 +1069,7 @@ class MainActivity : Activity(), PhoneHub.Listener {
         body.addView(col, lp(0, WRAP, 1f).margins(l = dp(32)))
 
         val update = {
-            val m = media()
+            val m = withArtwork(media())
             setArt(art, m)
             source.text = m?.source ?: ""
             title.text = m?.title ?: "Bluetooth music"
