@@ -49,6 +49,22 @@ object AppRepo {
             .sortedBy { it.label.lowercase() }
     }
 
+    /** The head unit's Bluetooth phone app (calls, contacts). */
+    fun bluetoothApp(apps: List<AppEntry>): AppEntry? {
+        fun l(a: AppEntry) = a.label.lowercase()
+        return apps.firstOrNull { (l(it).contains("bluetooth") || l(it) == "bt" || l(it).startsWith("bt ")) && !l(it).contains("music") }
+            ?: apps.firstOrNull { l(it).contains("phone") || l(it).contains("dial") }
+            ?: apps.firstOrNull { it.pkg.contains(".bt") || it.pkg.contains("bluetooth") }
+    }
+
+    /** The head unit's Bluetooth music app (plays your iPhone's music through the car). */
+    fun btMusicApp(apps: List<AppEntry>): AppEntry? {
+        fun l(a: AppEntry) = a.label.lowercase()
+        return apps.firstOrNull {
+            (l(it).contains("bt") || l(it).contains("bluetooth") || l(it).contains("a2dp")) && l(it).contains("music")
+        }
+    }
+
     /** First-run favourites: the head unit's phone/Bluetooth app, maps and music. */
     fun defaultFavorites(apps: List<AppEntry>): List<String> {
         val phoneWords = listOf("bluetooth", "phone", "dial", "bt ", "call")

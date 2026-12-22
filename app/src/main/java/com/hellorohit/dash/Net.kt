@@ -24,6 +24,50 @@ import kotlin.math.ln
 import kotlin.math.tan
 
 object Net {
+    /** City name from the internet-based location, used when GPS has no fix yet. */
+    var ipCity: String = ""
+
+    /** GPS/network location if the screen has one; otherwise an approximate one from the internet. */
+    fun bestLocation(ctx: Context): Location? {
+        lastLocation(ctx)?.let { return it }
+        return try {
+            val j = JSONObject(text("https://ipwho.is/") ?: return null)
+            if (!j.optBoolean("success", false)) return null
+            ipCity = j.optString("city", "")
+            Location("ip").apply {
+                latitude = j.getDouble("latitude")
+                longitude = j.getDouble("longitude")
+                time = System.currentTimeMillis()
+            }
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    /** Ask the GPS/network for a fresh fix so later calls have one. */
+    @SuppressLint("MissingPermission")
+    fun warmUp(ctx: Context) {
+        if (Build.VERSION.SDK_INT >= 23 &&
+            ctx.checkSelfPermission(android.Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED
+        ) return
+        val lm = ctx.getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return
+        for (p in listOf(LocationManager.NETWORK_PROVIDER, LocationManager.GPS_PROVIDER)) {
+            try {
+                if (lm.isProviderEnabled(p)) {
+                    @Suppress("DEPRECATION")
+                    lm.requestSingleUpdate(p, object : android.location.LocationListener {
+                        override fun onLocationChanged(location: Location) {}
+                        @Deprecated("Deprecated in Java")
+                        override fun onStatusChanged(provider: String?, status: Int, extras: android.os.Bundle?) {}
+                        override fun onProviderEnabled(provider: String) {}
+                        override fun onProviderDisabled(provider: String) {}
+                    }, Looper.getMainLooper())
+                }
+            } catch (e: Exception) {
+            }
+        }
+    }
+
     private val pool = Executors.newFixedThreadPool(3)
     private val main = Handler(Looper.getMainLooper())
 
@@ -157,6 +201,7 @@ object Weather {
             place = a?.firstOrNull()?.let { it.subLocality ?: it.locality } ?: ""
         } catch (e: Exception) {
         }
+        if (place.isBlank()) place = Net.ipCity
         return WeatherNow(
             temp = Math.round(cur.getDouble("temperature_2m")).toInt(),
             hi = Math.round(daily.getJSONArray("temperature_2m_max").getDouble(0)).toInt(),

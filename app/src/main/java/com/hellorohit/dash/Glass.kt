@@ -76,7 +76,7 @@ class WallpaperView(ctx: Context) : View(ctx) {
         }
         Wallpapers.cropMatrix(bmp, width.toFloat(), height.toFloat(), m)
         canvas.drawBitmap(bmp, m, paint)
-        canvas.drawColor(Color.argb(40, 0, 0, 0))
+        canvas.drawColor(Color.argb(70, 0, 0, 0))
     }
 }
 
@@ -93,7 +93,7 @@ open class GlassView(ctx: Context, radiusDp: Float = 26f) : FrameLayout(ctx) {
         }
 
     /** 0 = clearer glass, 1 = darker glass. */
-    var tint: Int = Color.argb(72, 18, 18, 26)
+    var tint: Int = Color.argb(128, 12, 12, 20)
 
     private val loc = IntArray(2)
     private val rootLoc = IntArray(2)
@@ -128,7 +128,7 @@ open class GlassView(ctx: Context, radiusDp: Float = 26f) : FrameLayout(ctx) {
         if (w <= 0 || h <= 0) return
         sheen.shader = LinearGradient(
             0f, 0f, 0f, h,
-            intArrayOf(Color.argb(46, 255, 255, 255), Color.argb(10, 255, 255, 255), Color.argb(4, 255, 255, 255)),
+            intArrayOf(Color.argb(30, 255, 255, 255), Color.argb(6, 255, 255, 255), Color.argb(0, 255, 255, 255)),
             floatArrayOf(0f, 0.45f, 1f), Shader.TileMode.CLAMP
         )
         rim.shader = LinearGradient(

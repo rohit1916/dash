@@ -118,6 +118,7 @@ class MainActivity : Activity(), PhoneHub.Listener {
         prefs = Prefs(this)
         Wallpapers.load(this, prefs.wallpaper)
         localMedia = LocalMedia(this) { refreshMedia() }
+        localMedia.listenForBroadcasts()
 
         buildShell()
         setContentView(root)
@@ -374,7 +375,10 @@ class MainActivity : Activity(), PhoneHub.Listener {
         infoCard.setPadding(dp(16), dp(14), dp(16), dp(14))
         info.addView(infoCard, flp(MATCH, MATCH))
         info.pressable {
-            if (PhoneHub.notifications.isNotEmpty()) openNotifications() else openSettings()
+            when {
+                PhoneHub.notifications.isNotEmpty() -> openNotifications()
+                else -> openPhoneApp()
+            }
         }
         right.addView(info, lp(MATCH, 0, 1f))
         row.addView(right, lp(0, MATCH, 1f))
@@ -660,32 +664,38 @@ class MainActivity : Activity(), PhoneHub.Listener {
         refreshPhone()
     }
 
+    private var mapBusy = false
+
     private fun refreshMap() {
-        val loc = Net.lastLocation(this)
-        if (loc == null) {
-            if (mapImage.drawable == null) mapHint.visibility = View.VISIBLE
-            return
-        }
-        val prev = lastMapLoc
-        if (prev != null && prev.distanceTo(loc) < 150 && mapImage.drawable != null) return
-        lastMapLoc = loc
-        Net.async({ MapTiles.render(loc.latitude, loc.longitude) }) { bmp ->
+        if (mapBusy) return
+        mapBusy = true
+        Net.warmUp(this)
+        Net.async({
+            val loc = Net.bestLocation(this) ?: return@async null
+            val prev = lastMapLoc
+            if (prev != null && prev.distanceTo(loc) < 150 && mapImage.drawable != null) return@async null
+            lastMapLoc = loc
+            MapTiles.render(loc.latitude, loc.longitude)
+        }) { bmp ->
+            mapBusy = false
             if (bmp != null) {
                 mapImage.setImageBitmap(bmp)
                 mapHint.visibility = View.GONE
                 mapDot.visibility = View.VISIBLE
-            } else {
+            } else if (mapImage.drawable == null) {
                 lastMapLoc = null
-                if (mapImage.drawable == null) mapHint.text = "Map needs internet (iPhone hotspot)"
+                mapHint.text = "Map needs internet. Connect this screen's Wi-Fi to your iPhone hotspot"
             }
         }
     }
 
     private fun refreshWeather() {
         if (System.currentTimeMillis() - lastWeather < 30 * 60_000) return
-        val loc = Net.lastLocation(this) ?: return
         lastWeather = System.currentTimeMillis()
-        Net.async({ Weather.fetch(this, loc) }) { w ->
+        Net.async({
+            val loc = Net.bestLocation(this) ?: return@async null
+            Weather.fetch(this, loc)
+        }) { w ->
             if (w == null) {
                 lastWeather = 0
                 wxText.text = "Needs internet"
@@ -715,7 +725,8 @@ class MainActivity : Activity(), PhoneHub.Listener {
         PhoneHub.Link.WAITING -> "Not connected. On iPhone: Settings › Bluetooth › tap ${PhoneHub.linkDetail.ifBlank { "this screen" }}"
         PhoneHub.Link.PAIRING -> PhoneHub.linkDetail.ifBlank { "Pairing…" }
         PhoneHub.Link.NEEDS_PERMISSION -> "Allow Bluetooth access in Dash Settings"
-        PhoneHub.Link.BLUETOOTH_OFF -> "Bluetooth is off on this screen"
+        PhoneHub.Link.BLUETOOTH_OFF ->
+            "Calls and music use the screen's own Bluetooth. For iPhone notifications, turn on the screen's second Bluetooth in Dash Settings"
         PhoneHub.Link.UNSUPPORTED, PhoneHub.Link.NO_BLUETOOTH ->
             "This screen can't link notifications: ${PhoneHub.linkDetail}"
         PhoneHub.Link.OFF -> "Starting…"
@@ -796,7 +807,7 @@ class MainActivity : Activity(), PhoneHub.Listener {
         if (localMedia.title.isNotBlank()) {
             return Media(
                 localMedia.title, localMedia.artist,
-                appFor(localMedia.packageName)?.label ?: "",
+                appFor(localMedia.packageName)?.label ?: "Bluetooth music",
                 localMedia.playing, localMedia.art, false
             )
         }
@@ -806,7 +817,8 @@ class MainActivity : Activity(), PhoneHub.Listener {
     private fun mediaCmd(cmd: Int) {
         val m = media()
         if (m == null) {
-            openMusicApp(); return
+            // Nothing identified: send the button to whatever is playing (e.g. iPhone via Bluetooth)
+            localMedia.mediaKey(cmd); return
         }
         if (m.fromPhone) PhoneHub.actions?.media(cmd) else localMedia.command(cmd)
     }
@@ -839,10 +851,10 @@ class MainActivity : Activity(), PhoneHub.Listener {
         val m = media()
         setArt(npArt, m)
         if (m == null) {
-            npTitle.text = "Not playing"
-            npArtist.text = if (PhoneHub.connected) "Play music on your iPhone" else "Tap to open music"
-            npSource.text = ""
-            npPlay.setImageResource(R.drawable.ic_play)
+            npTitle.text = "Bluetooth music"
+            npArtist.text = if (localMedia.accessGranted()) "Buttons control your iPhone's music" else "Buttons control your iPhone's music · tap for song names"
+            npSource.text = musicAppLabel()
+            npPlay.setImageResource(if (localMedia.playing) R.drawable.ic_pause else R.drawable.ic_play)
         } else {
             npTitle.text = m.title
             npArtist.text = m.artist
@@ -852,9 +864,38 @@ class MainActivity : Activity(), PhoneHub.Listener {
         screenRefresh?.invoke()
     }
 
+    /** The app the music button opens: your choice, else the screen's Bluetooth music app. */
+    private fun musicApp(): AppEntry? =
+        prefs.musicApp?.let { appFor(it) } ?: AppRepo.btMusicApp(apps) ?: AppRepo.bluetoothApp(apps)
+
+    private fun musicAppLabel(): String = musicApp()?.label ?: ""
+
     private fun openMusicApp() {
-        for (pkg in AppRepo.MUSIC_APPS) if (launchPackage(pkg)) return
-        toast("Play music on your iPhone, or install a music app here")
+        val a = musicApp()
+        if (a != null) launch(a) else chooseMusicApp()
+    }
+
+    private fun chooseMusicApp() {
+        val list = apps.filter { it.pkg !in prefs.hidden }
+        dialog().setTitle("Which app plays your music?")
+            .setItems(list.map { it.label }.toTypedArray()) { _, which ->
+                prefs.musicApp = list[which].pkg
+                refreshMedia()
+                screenRefresh?.invoke()
+            }.show()
+    }
+
+    private fun openPhoneApp() {
+        val a = AppRepo.bluetoothApp(apps)
+        if (a != null) launch(a) else openSettings()
+    }
+
+    private fun enableSecondBluetooth() {
+        try {
+            startActivity(Intent(android.bluetooth.BluetoothAdapter.ACTION_REQUEST_ENABLE))
+        } catch (e: Exception) {
+            toast("This screen doesn't allow turning it on")
+        }
     }
 
     // =========================================================
@@ -1004,16 +1045,23 @@ class MainActivity : Activity(), PhoneHub.Listener {
         vol.addView(glyph(R.drawable.ic_vol_down, C.TEXT, 10).also { it.background = oval(Color.argb(50, 255, 255, 255)); it.pressable { mediaCmd(PhoneHub.CMD_VOL_DOWN) } }, lp(dp(46), dp(46)))
         vol.addView(glyph(R.drawable.ic_vol_up, C.TEXT, 10).also { it.background = oval(Color.argb(50, 255, 255, 255)); it.pressable { mediaCmd(PhoneHub.CMD_VOL_UP) } }, lp(dp(46), dp(46)).margins(l = dp(12)))
         col.addView(vol, lp(WRAP, WRAP).margins(t = dp(14)))
+        val extra = hbox()
+        extra.addView(pillButton("Open ${musicAppLabel().ifBlank { "music app" }}") { openMusicApp() }, lp(WRAP, WRAP))
+        if (!localMedia.accessGranted()) {
+            extra.addView(pillButton("Show song names", C.ACCENT) { openListenerSettings() }, lp(WRAP, WRAP).margins(l = dp(10)))
+        }
+        col.addView(extra, lp(WRAP, WRAP).margins(t = dp(16)))
         body.addView(col, lp(0, WRAP, 1f).margins(l = dp(32)))
 
         val update = {
             val m = media()
             setArt(art, m)
             source.text = m?.source ?: ""
-            title.text = m?.title ?: "Not playing"
-            artist.text = m?.artist ?: if (PhoneHub.connected) "Play something on your iPhone" else "Open a music app to start"
-            play.setImageResource(if (m?.playing == true) R.drawable.ic_pause else R.drawable.ic_play)
+            title.text = m?.title ?: "Bluetooth music"
+            artist.text = m?.artist ?: "Play on your iPhone. These buttons control it through the car's Bluetooth."
+            play.setImageResource(if (m?.playing ?: localMedia.playing) R.drawable.ic_pause else R.drawable.ic_play)
             vol.visibility = if (m?.fromPhone == true) View.VISIBLE else View.GONE
+            extra.visibility = if (m == null) View.VISIBLE else View.GONE
         }
         openScreen("Now Playing", body, refresh = update)
         art.post { update() }
@@ -1086,9 +1134,13 @@ class MainActivity : Activity(), PhoneHub.Listener {
 
             section(list, "iPhone")
             val needsPerm = PhoneHub.link == PhoneHub.Link.NEEDS_PERMISSION
-            settingRow(list, PhoneHub.phoneName ?: "iPhone link", linkDescription(),
-                if (needsPerm) "Allow" else null,
-                if (needsPerm) ({ askPermissions() }) else null)
+            val btOff = PhoneHub.link == PhoneHub.Link.BLUETOOTH_OFF
+            settingRow(list, PhoneHub.phoneName ?: "iPhone notifications", linkDescription(),
+                when { needsPerm -> "Allow"; btOff -> "Turn on"; else -> null },
+                when { needsPerm -> ({ askPermissions() }); btOff -> ({ enableSecondBluetooth() }); else -> null })
+            settingRow(list, "Calls", "Calls use the screen's own Bluetooth phone app, as before.",
+                if (AppRepo.bluetoothApp(apps) != null) "Open" else null,
+                if (AppRepo.bluetoothApp(apps) != null) ({ openPhoneApp() }) else null)
             settingRow(list, "How to connect (one time)",
                 "1. On your iPhone open Settings › Bluetooth.\n" +
                     "2. Under Other Devices tap \"${PhoneHub.linkDetail.ifBlank { "this screen's name" }}\" and tap Pair.\n" +
@@ -1149,10 +1201,11 @@ class MainActivity : Activity(), PhoneHub.Listener {
             settingRow(list, "Home", prefs.homeAddress ?: "Not set", "Edit", { editAddress(true) })
             settingRow(list, "Work", prefs.workAddress ?: "Not set", "Edit", { editAddress(false) })
 
-            section(list, "Music on this screen")
-            settingRow(list, "Controls for apps on this screen",
-                if (localMedia.accessGranted()) "On. YouTube Music, Spotify etc. installed here show in Now Playing."
-                else "Optional. iPhone music already works without this.",
+            section(list, "Music")
+            settingRow(list, "Music app", musicAppLabel().ifBlank { "Not chosen" } + ". Opens when you tap Open music.", "Change", { chooseMusicApp() })
+            settingRow(list, "Song names on screen",
+                if (localMedia.accessGranted()) "On. Songs show in Now Playing when the music app shares them."
+                else "Lets Dash read the song name from the screen's music apps.",
                 if (localMedia.accessGranted()) null else "Allow",
                 if (localMedia.accessGranted()) null else ({ openListenerSettings() }))
 

@@ -200,6 +200,7 @@ class PhoneLinkService : Service(), PhoneHub.Actions {
         }
         if (!a.isEnabled) {
             PhoneHub.setLink(PhoneHub.Link.BLUETOOTH_OFF)
+            started = false // the bluetooth receiver restarts us when it turns on
             return
         }
         val adv = a.bluetoothLeAdvertiser

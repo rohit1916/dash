@@ -31,6 +31,10 @@ class Prefs(context: Context) {
         get() = sp.getString(KEY_PACK, null)
         set(value) = put(KEY_PACK, value)
 
+    var musicApp: String?
+        get() = sp.getString(KEY_MUSIC, null)
+        set(value) = put(KEY_MUSIC, value)
+
     var homeAddress: String?
         get() = sp.getString(KEY_HOME, null)
         set(value) = put(KEY_HOME, value)
@@ -60,5 +64,6 @@ class Prefs(context: Context) {
         const val KEY_WORK = "work"
         const val KEY_FIRST = "first_run_done"
         const val KEY_PACK = "icon_pack"
+        const val KEY_MUSIC = "music_app"
     }
 }
