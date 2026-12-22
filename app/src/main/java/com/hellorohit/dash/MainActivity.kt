@@ -529,7 +529,14 @@ class MainActivity : Activity(), PhoneHub.Listener {
         val onLong: (() -> Unit)?
     )
 
-    private fun builtInTiles(): List<Tile> = listOf(
+    private fun tileColors(a: AppEntry): IntArray? =
+        if (a.colors != null && prefs.iconStyle == "mono") BuiltInIcons.MONO else a.colors
+
+    private fun builtInTiles(): List<Tile> = if (prefs.iconStyle == "mono") listOf(
+        Tile("Now Playing", getDrawable(R.drawable.ic_music), BuiltInIcons.MONO, { openNowPlaying() }, null),
+        Tile("Notifications", getDrawable(R.drawable.ic_chat), BuiltInIcons.MONO, { openNotifications() }, null),
+        Tile("Dash Settings", getDrawable(R.drawable.ic_settings), BuiltInIcons.MONO, { openSettings() }, null)
+    ) else listOf(
         Tile("Now Playing", getDrawable(R.drawable.ic_music), intArrayOf(C.PINK, Color.rgb(200, 30, 70)), { openNowPlaying() }, null),
         Tile("Notifications", getDrawable(R.drawable.ic_chat), intArrayOf(C.GREEN, Color.rgb(30, 150, 60)), { openNotifications() }, null),
         Tile("Dash Settings", getDrawable(R.drawable.ic_settings), intArrayOf(Color.rgb(142, 142, 147), Color.rgb(72, 72, 78)), { openSettings() }, null)
@@ -539,7 +546,7 @@ class MainActivity : Activity(), PhoneHub.Listener {
         if (pager.width == 0) return
         val hidden = prefs.hidden
         val tiles = builtInTiles() + apps.filter { it.pkg !in hidden }.map { a ->
-            Tile(a.label, a.icon, null, { launch(a) }, { appMenu(a) })
+            Tile(a.label, a.icon, tileColors(a), { launch(a) }, { appMenu(a) })
         }
         val cols = max(4, pager.width / dp(116))
         val rows = max(2, pager.height / dp(132))
@@ -568,6 +575,7 @@ class MainActivity : Activity(), PhoneHub.Listener {
         val icon = GlassIcon(this).apply {
             glyphColors = t.colors
             icon = t.icon
+            mono = prefs.iconStyle == "mono"
         }
         box.addView(icon, lp(dp(iconDp), dp(iconDp)))
         if (showLabel) {
@@ -583,7 +591,7 @@ class MainActivity : Activity(), PhoneHub.Listener {
     // =========================================================
 
     private fun loadApps() {
-        Net.async({ AppRepo.load(this, prefs.iconPack) }) { list ->
+        Net.async({ AppRepo.load(this, prefs.iconStyle) }) { list ->
             apps = list ?: emptyList()
             if (!prefs.hasFavorites()) prefs.favorites = AppRepo.defaultFavorites(apps)
             buildAppPages()
@@ -602,7 +610,7 @@ class MainActivity : Activity(), PhoneHub.Listener {
             .filter { it.pkg !in prefs.hidden }
             .take(slots)
             .forEach { a ->
-                val t = Tile(a.label, a.icon, null, { launch(a) }, { appMenu(a) })
+                val t = Tile(a.label, a.icon, tileColors(a), { launch(a) }, { appMenu(a) })
                 recentsBox.addView(tileView(t, 54, false), lp(MATCH, dp(66)))
             }
     }
@@ -1189,13 +1197,7 @@ class MainActivity : Activity(), PhoneHub.Listener {
                 }))
 
             section(list, "App icons")
-            val packs = IconPacks.installed(this)
-            val current = packs.firstOrNull { it.pkg == prefs.iconPack }?.label ?: "Original app icons"
-            settingRow(list, "Icon style",
-                if (packs.isEmpty()) "Using each app's real icon. For an iOS look, install any free icon pack from the Play Store (search \"iOS icon pack\") and pick it here."
-                else "Now: $current",
-                if (packs.isEmpty()) "Find packs" else "Change",
-                if (packs.isEmpty()) ({ findIconPacks() }) else ({ chooseIconPack(packs) }))
+            settingRow(list, "Icon style", iconStyleName() + ". Built in, nothing to download.", "Change", { chooseIconStyle() })
 
             section(list, "Places")
             settingRow(list, "Home", prefs.homeAddress ?: "Not set", "Edit", { editAddress(true) })
@@ -1222,10 +1224,23 @@ class MainActivity : Activity(), PhoneHub.Listener {
 
     private var updateStatusView: TextView? = null
 
-    private fun chooseIconPack(packs: List<IconPacks.Pack>) {
-        val names = arrayOf("Original app icons") + packs.map { it.label }.toTypedArray()
+    private fun iconStyleName(): String = when {
+        prefs.iconStyle == "dash" -> "Dash icons"
+        prefs.iconStyle == "original" -> "Original icons"
+        prefs.iconStyle == "mono" -> "Tinted"
+        else -> IconPacks.installed(this).firstOrNull { "pack:" + it.pkg == prefs.iconStyle }?.label ?: "Icon pack"
+    }
+
+    private fun chooseIconStyle() {
+        val packs = IconPacks.installed(this)
+        val names = arrayOf(
+            "Dash icons: premium icons for the screen's built-in apps",
+            "Tinted: every icon in soft monochrome glass",
+            "Original icons"
+        ) + packs.map { "Icon pack: " + it.label }.toTypedArray()
+        val values = arrayOf("dash", "mono", "original") + packs.map { "pack:" + it.pkg }.toTypedArray()
         dialog().setTitle("Icon style").setItems(names) { _, which ->
-            prefs.iconPack = if (which == 0) null else packs[which - 1].pkg
+            prefs.iconStyle = values[which]
             loadApps()
             screenRefresh?.invoke()
         }.show()

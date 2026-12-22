@@ -31,6 +31,11 @@ class Prefs(context: Context) {
         get() = sp.getString(KEY_PACK, null)
         set(value) = put(KEY_PACK, value)
 
+    /** "dash" (built-in premium icons), "original", "mono" (tinted), or "pack:<package>". */
+    var iconStyle: String
+        get() = sp.getString(KEY_STYLE, null) ?: iconPack?.let { "pack:$it" } ?: "dash"
+        set(value) = put(KEY_STYLE, value)
+
     var musicApp: String?
         get() = sp.getString(KEY_MUSIC, null)
         set(value) = put(KEY_MUSIC, value)
@@ -65,5 +70,6 @@ class Prefs(context: Context) {
         const val KEY_FIRST = "first_run_done"
         const val KEY_PACK = "icon_pack"
         const val KEY_MUSIC = "music_app"
+        const val KEY_STYLE = "icon_style"
     }
 }

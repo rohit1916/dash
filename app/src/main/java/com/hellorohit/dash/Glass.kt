@@ -188,6 +188,19 @@ class GlassIcon(ctx: Context) : View(ctx) {
     /** Gradient tile with a white glyph (for Dash's own tiles). */
     var glyphColors: IntArray? = null
 
+    /** Tinted style: icons shown in soft monochrome on dark glass, like iOS tinted icons. */
+    var mono: Boolean = false
+
+    private val monoFilter = android.graphics.ColorMatrixColorFilter(android.graphics.ColorMatrix().apply {
+        setSaturation(0f)
+        postConcat(android.graphics.ColorMatrix(floatArrayOf(
+            1.15f, 0f, 0f, 0f, 18f,
+            0f, 1.15f, 0f, 0f, 18f,
+            0f, 0f, 1.2f, 0f, 26f,
+            0f, 0f, 0f, 1f, 0f
+        )))
+    })
+
     private val back = Paint(Paint.ANTI_ALIAS_FLAG)
     private val shade = Paint(Paint.ANTI_ALIAS_FLAG)
     private val rim = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -227,6 +240,20 @@ class GlassIcon(ctx: Context) : View(ctx) {
         rect.set(0f, 0f, w, h)
         val colors = glyphColors
         val d = icon
+        if (mono && colors == null && d != null) {
+            back.shader = LinearGradient(0f, 0f, 0f, h, BuiltInIcons.MONO, null, Shader.TileMode.CLAMP)
+            canvas.drawRoundRect(rect, r, r, back)
+            val pad = (w * 0.16f).toInt()
+            d.setBounds(pad, pad, (w - pad).toInt(), (h - pad).toInt())
+            d.colorFilter = monoFilter
+            d.draw(canvas)
+            d.colorFilter = null
+            canvas.drawRoundRect(rect, r, r, shade)
+            val inset = rim.strokeWidth / 2f
+            rect.set(inset, inset, w - inset, h - inset)
+            canvas.drawRoundRect(rect, r - inset, r - inset, rim)
+            return
+        }
         when {
             colors != null -> {
                 back.shader = LinearGradient(0f, 0f, 0f, h, colors, null, Shader.TileMode.CLAMP)
