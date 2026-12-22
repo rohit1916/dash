@@ -67,6 +67,7 @@ class LocalMedia(private val ctx: Context, private val onChange: () -> Unit) {
     )
 
     fun listenForBroadcasts() {
+        NotificationMedia.listener = { onChange() }
         if (bcRegistered) return
         val f = IntentFilter()
         broadcastActions.forEach { f.addAction(it) }
@@ -146,14 +147,14 @@ class LocalMedia(private val ctx: Context, private val onChange: () -> Unit) {
     val title: String
         get() = controller?.metadata?.let {
             it.getString(MediaMetadata.METADATA_KEY_TITLE) ?: it.getString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE)
-        } ?: bcTitle
+        } ?: bcTitle.ifBlank { NotificationMedia.title }
 
     val artist: String
         get() = controller?.metadata?.let {
             it.getString(MediaMetadata.METADATA_KEY_ARTIST)
                 ?: it.getString(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE)
                 ?: it.getString(MediaMetadata.METADATA_KEY_ALBUM)
-        } ?: bcArtist
+        } ?: bcArtist.ifBlank { NotificationMedia.artist }
 
     val art: Bitmap?
         get() = controller?.metadata?.let {
@@ -164,7 +165,7 @@ class LocalMedia(private val ctx: Context, private val onChange: () -> Unit) {
 
     val playing: Boolean
         get() = controller?.let { it.playbackState?.state == PlaybackState.STATE_PLAYING } ?: bcPlaying
-    val packageName: String? get() = controller?.packageName ?: bcPackage
+    val packageName: String? get() = controller?.packageName ?: bcPackage ?: NotificationMedia.pkg
 
     fun command(cmd: Int) {
         val t = controller?.transportControls

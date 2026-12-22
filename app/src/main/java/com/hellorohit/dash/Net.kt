@@ -137,14 +137,31 @@ object MapTiles {
         val out = Bitmap.createBitmap(TILE * 3, TILE * 3, Bitmap.Config.RGB_565)
         val canvas = Canvas(out)
         canvas.drawColor(Color.rgb(20, 22, 26))
+        val filter = Paint(Paint.FILTER_BITMAP_FLAG)
+        // Backup source: standard OpenStreetMap, turned into a dark map
+        val darken = Paint(Paint.FILTER_BITMAP_FLAG).apply {
+            colorFilter = android.graphics.ColorMatrixColorFilter(android.graphics.ColorMatrix(floatArrayOf(
+                -0.55f, -0.25f, -0.05f, 0f, 235f,
+                -0.25f, -0.55f, -0.05f, 0f, 238f,
+                -0.20f, -0.25f, -0.45f, 0f, 250f,
+                0f, 0f, 0f, 1f, 0f
+            )))
+        }
         var any = false
         for (dx in -1..1) for (dy in -1..1) {
-            val sub = "abcd"[(((cx + dx) + (cy + dy)) and 3)]
-            val url = "https://$sub.basemaps.cartocdn.com/dark_all/$ZOOM/${cx + dx}/${cy + dy}@2x.png"
-            val b = Net.bytes(url) ?: continue
-            val bmp = BitmapFactory.decodeByteArray(b, 0, b.size) ?: continue
+            val x = cx + dx
+            val y = cy + dy
             val dst = android.graphics.Rect((dx + 1) * TILE, (dy + 1) * TILE, (dx + 2) * TILE, (dy + 2) * TILE)
-            canvas.drawBitmap(bmp, null, dst, Paint(Paint.FILTER_BITMAP_FLAG))
+            val base = tile("https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/$ZOOM/$y/$x")
+            if (base != null) {
+                canvas.drawBitmap(base, null, dst, filter)
+                tile("https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/$ZOOM/$y/$x")
+                    ?.let { canvas.drawBitmap(it, null, dst, filter) }
+                any = true
+                continue
+            }
+            val osm = tile("https://tile.openstreetmap.org/$ZOOM/$x/$y.png") ?: continue
+            canvas.drawBitmap(osm, null, dst, darken)
             any = true
         }
         if (!any) return null
@@ -155,6 +172,11 @@ object MapTiles {
         val left = (px - half).coerceIn(0, TILE)
         val top = (py - half).coerceIn(0, TILE)
         return Bitmap.createBitmap(out, left, top, TILE * 2, TILE * 2)
+    }
+
+    private fun tile(url: String): Bitmap? {
+        val b = Net.bytes(url) ?: return null
+        return BitmapFactory.decodeByteArray(b, 0, b.size)
     }
 }
 

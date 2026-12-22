@@ -269,7 +269,8 @@ class PhoneLinkService : Service(), PhoneHub.Actions {
                 }
             }.also { advCallback = it })
         } catch (e: Exception) {
-            PhoneHub.setLink(PhoneHub.Link.UNSUPPORTED, e.message ?: "Advertising failed")
+            PhoneHub.setLink(PhoneHub.Link.UNSUPPORTED, "its Bluetooth can't run accessory mode")
+            stopSelf()
         }
     }
 

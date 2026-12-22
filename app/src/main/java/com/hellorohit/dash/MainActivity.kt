@@ -345,6 +345,8 @@ class MainActivity : Activity(), PhoneHub.Listener {
         }
         map.addView(mapDot, flp(dp(22), dp(22), Gravity.CENTER))
 
+        map.addView(label("Map data © Esri, © OpenStreetMap", 8f, C.TEXT3), flp(WRAP, WRAP, Gravity.TOP or Gravity.END).margins(t = dp(68), r = dp(16)))
+
         val overlay = vbox()
         overlay.setPadding(dp(12), dp(12), dp(12), dp(12))
         map.addView(overlay, flp(MATCH, MATCH))
@@ -736,7 +738,7 @@ class MainActivity : Activity(), PhoneHub.Listener {
         PhoneHub.Link.BLUETOOTH_OFF ->
             "Calls and music use the screen's own Bluetooth. For iPhone notifications, turn on the screen's second Bluetooth in Dash Settings"
         PhoneHub.Link.UNSUPPORTED, PhoneHub.Link.NO_BLUETOOTH ->
-            "This screen can't link notifications: ${PhoneHub.linkDetail}"
+            "Calls and music work through the car's Bluetooth. This screen's Bluetooth can't share iPhone notifications"
         PhoneHub.Link.OFF -> "Starting…"
     }
 
@@ -1156,7 +1158,7 @@ class MainActivity : Activity(), PhoneHub.Listener {
             settingRow(list, "Calls", "Calls use the screen's own Bluetooth phone app, as before.",
                 if (AppRepo.bluetoothApp(apps) != null) "Open" else null,
                 if (AppRepo.bluetoothApp(apps) != null) ({ openPhoneApp() }) else null)
-            settingRow(list, "How to connect (one time)",
+            if (PhoneHub.link != PhoneHub.Link.UNSUPPORTED && PhoneHub.link != PhoneHub.Link.NO_BLUETOOTH) settingRow(list, "How to connect (one time)",
                 "1. On your iPhone open Settings › Bluetooth.\n" +
                     "2. Under Other Devices tap \"${PhoneHub.linkDetail.ifBlank { "this screen's name" }}\" and tap Pair.\n" +
                     "3. Tap Allow when asked to share notifications.\n" +
